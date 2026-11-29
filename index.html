@@ -1,0 +1,450 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Stage 2 breakout screen</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2314213D'/%3E%3Cpath d='M4 21h13l4-9 7-3' fill='none' stroke='%23F0B429' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap">
+<style>
+:root {
+  --paper: #EEF1F4; --panel: #F9FBFC; --ink: #14213D; --ink2: #4B5A75; --rule: #C9D2DC;
+  --pass: #0B6B58; --trigger: #C98A00; --trigger-ink: #7A5400; --band: rgba(201, 138, 0, .16);
+  --fail: #A93A2A; --focus: #1D5BD8;
+  color-scheme: light;
+  box-sizing: border-box;
+  padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #101826; --panel: #172133; --ink: #E7ECF3; --ink2: #9DAAC0; --rule: #2B3851;
+    --pass: #4CC2A6; --trigger: #F0B429; --trigger-ink: #F0B429; --band: rgba(240, 180, 41, .16);
+    --fail: #F0806E; --focus: #8FB4FF;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #101826; --panel: #172133; --ink: #E7ECF3; --ink2: #9DAAC0; --rule: #2B3851;
+  --pass: #4CC2A6; --trigger: #F0B429; --trigger-ink: #F0B429; --band: rgba(240, 180, 41, .16);
+  --fail: #F0806E; --focus: #8FB4FF;
+  color-scheme: dark;
+}
+*, *::before, *::after { box-sizing: inherit; }
+html { scroll-padding-top: env(safe-area-inset-top, 0px); -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--paper); color: var(--ink);
+  font: 400 1rem/1.5 "Archivo", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.wrap { max-width: 68rem; margin: 0 auto; padding: 0 1rem; }
+a { color: inherit; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 2px; }
+[hidden] { display: none !important; }
+
+/* masthead */
+.mast { padding-block: 1.5rem 1.25rem; }
+.site { margin: 0; font-weight: 650; color: var(--ink2); }
+.dateline { margin: 1.25rem 0 .25rem; color: var(--ink2); }
+h1 {
+  margin: 0; max-width: 22ch;
+  font-size: clamp(1.75rem, 1.1rem + 3.2vw, 3rem); line-height: 1.08; font-weight: 750; font-stretch: 112%;
+  letter-spacing: -.01em; text-wrap: balance;
+}
+.sub { margin: .75rem 0 0; color: var(--ink2); max-width: 60ch; }
+.notice { margin: 1rem 0 0; padding: .75rem 1rem; border-left: 4px solid var(--trigger); background: var(--panel); max-width: 70ch; }
+
+/* position-size inputs */
+.sizing { display: grid; grid-template-columns: 1.6fr 1fr 1fr; gap: .75rem; padding: 1rem 0; border-top: 1px solid var(--rule); max-width: 34rem; }
+.sizing label { display: flex; flex-direction: column; justify-content: flex-end; font-size: .875rem; color: var(--ink2); }
+.sizing input {
+  width: 100%; margin-top: .25rem; padding: .5rem .625rem; font: inherit; font-weight: 600; color: var(--ink);
+  background: var(--panel); border: 1px solid var(--rule); border-radius: 4px;
+}
+
+/* section tabs */
+.tabs { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--paper); border-bottom: 1px solid var(--rule); }
+.tabs ul { display: flex; gap: 1.25rem; margin: 0; padding: 0; list-style: none; overflow-x: auto; scrollbar-width: none; }
+.tabs ul::-webkit-scrollbar { display: none; }
+.tabs a { display: block; padding: .75rem 0 .625rem; white-space: nowrap; text-decoration: none; color: var(--ink2); border-bottom: 3px solid transparent; }
+.tabs a[aria-current="true"] { color: var(--ink); font-weight: 700; border-bottom-color: var(--ink); }
+.tabs .n { margin-left: .25rem; font-weight: 400; color: var(--ink2); }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--paper); }
+
+main { padding-block: 1.25rem 3rem; min-height: 50vh; }
+.lede { margin: 0 0 1rem; color: var(--ink2); max-width: 70ch; }
+.empty { margin: 1.5rem 0; max-width: 60ch; }
+.empty strong { display: block; font-size: 1.125rem; margin-bottom: .25rem; }
+
+/* shortlist */
+.pick { display: grid; gap: 1rem 2rem; padding: 1.5rem 0 1.5rem 1rem; border-top: 1px solid var(--rule); border-left: 4px solid var(--rule); margin-bottom: 1.25rem; }
+.pick.is-pass { border-left-color: var(--pass); }
+.pick h2 { margin: 0; font-size: 1.625rem; line-height: 1.1; font-weight: 800; font-stretch: 82%; letter-spacing: .01em; overflow-wrap: anywhere; }
+.pick .co { margin: .25rem 0 0; color: var(--ink2); }
+.status { margin: .5rem 0 0; font-weight: 650; }
+.is-pass .status { color: var(--pass); }
+.is-part .status { color: var(--trigger-ink); }
+.chart { display: block; width: 100%; height: auto; margin-top: .75rem; }
+.chart .band { fill: var(--band); }
+.chart .top { stroke: var(--trigger); stroke-width: 1.5; }
+.chart .px { fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+.chart .top, .chart .px { vector-effect: non-scaling-stroke; }
+.chart .dot { fill: var(--pass); stroke: var(--paper); stroke-width: 1.5; }
+.chart .last { fill: var(--ink); stroke: var(--paper); stroke-width: 1.5; }
+.levels { display: grid; grid-template-columns: repeat(2, 1fr); gap: .75rem 1rem; margin: 0; }
+.levels dt { font-size: .875rem; color: var(--ink2); }
+.levels dd { margin: 0; font-size: 1.25rem; font-weight: 700; }
+.levels small { display: block; font-size: .8125rem; font-weight: 400; color: var(--ink2); }
+.steps { margin: 1rem 0 0; padding: 0; list-style: none; counter-reset: step; border-top: 1px solid var(--rule); }
+.steps li { counter-increment: step; display: grid; grid-template-columns: 1.5rem 1fr; column-gap: .5rem; padding: .625rem 0; border-bottom: 1px solid var(--rule); }
+.steps li::before { content: counter(step); font-weight: 700; color: var(--ink2); }
+.steps .name { font-weight: 650; }
+.steps .res { grid-column: 2; color: var(--ink2); }
+.mark { font-weight: 700; margin-right: .375rem; }
+.ok { color: var(--pass); } .no { color: var(--fail); } .na { color: var(--ink2); }
+@media (min-width: 56rem) {
+  .pick { grid-template-columns: minmax(0, 22rem) minmax(0, 1fr); padding-left: 1.5rem; }
+  .levels { grid-template-columns: repeat(4, 1fr); }
+}
+
+/* watchlist */
+.watch { display: grid; gap: .5rem 1.5rem; padding: 1rem 0; border-top: 1px solid var(--rule); align-items: center; }
+.watch h2 { margin: 0; font-size: 1.25rem; font-weight: 800; font-stretch: 82%; overflow-wrap: anywhere; }
+.watch .co { margin: 0; color: var(--ink2); font-size: .9375rem; }
+.watch .chart { margin: 0; max-width: 20rem; }
+.watch p.gap { margin: 0; }
+.watch p.gap b { font-size: 1.125rem; }
+.watch p.meta { margin: 0; color: var(--ink2); font-size: .9375rem; }
+@media (min-width: 48rem) { .watch { grid-template-columns: 14rem 16rem 1fr; } }
+
+/* tables */
+.scroll { overflow-x: auto; border-top: 1px solid var(--rule); }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: .625rem .75rem .625rem 0; text-align: left; vertical-align: top; border-bottom: 1px solid var(--rule); }
+th { font-size: .875rem; font-weight: 650; color: var(--ink2); white-space: nowrap; }
+td.num, th.num { text-align: right; white-space: nowrap; }
+td .sym { font-weight: 800; font-stretch: 82%; }
+td .co { display: block; color: var(--ink2); font-size: .875rem; }
+td.why { min-width: 16rem; color: var(--ink2); }
+.search { display: block; width: 100%; max-width: 26rem; margin: 0 0 1rem; padding: .625rem .75rem; font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--rule); border-radius: 4px; }
+.rules dt { font-weight: 650; margin-top: 1rem; }
+.rules dd { margin: .125rem 0 0; color: var(--ink2); max-width: 75ch; }
+
+footer { border-top: 1px solid var(--rule); padding: 1.25rem 0 2.5rem; color: var(--ink2); font-size: .9375rem; }
+footer p { margin: 0 0 .5rem; max-width: 75ch; }
+</style>
+</head>
+<body>
+<header class="mast wrap">
+  <p class="site">Stage 2 breakout screen</p>
+  <p class="dateline" id="dateline">Loading the latest results…</p>
+  <h1 id="headline" hidden></h1>
+  <p class="sub" id="sub" hidden></p>
+  <p class="notice" id="notice" hidden></p>
+</header>
+
+<div id="app" hidden>
+  <div class="wrap">
+    <div class="sizing" role="group" aria-label="Position size">
+      <label>Your capital (₹)<input id="in-capital" type="number" inputmode="numeric" min="0" step="10000"></label>
+      <label>Risk per trade (%)<input id="in-risk" type="number" inputmode="decimal" min="0.1" max="10" step="0.1"></label>
+      <label>Stop below entry (%)<input id="in-stop" type="number" inputmode="decimal" min="1" max="25" step="0.5"></label>
+    </div>
+  </div>
+  <nav class="tabs" aria-label="Sections"><div class="wrap"><ul id="tabs"></ul></div></nav>
+  <main class="wrap">
+    <section id="v-shortlist"></section>
+    <section id="v-watchlist" hidden></section>
+    <section id="v-highs" hidden></section>
+    <section id="v-industries" hidden></section>
+    <section id="v-all" hidden></section>
+    <section id="v-rules" hidden></section>
+  </main>
+</div>
+
+<footer><div class="wrap">
+  <p>A rules-based screen for study. It is not investment advice. It shows which stocks meet the rules today; it cannot tell which will keep rising, and many breakouts fail.</p>
+  <p>Prices and financial statements come from Yahoo Finance and can be late, missing or wrong. Confirm every figure on NSE or in the company’s filings before acting. Stock list and industries: NSE.</p>
+</div></footer>
+
+<script>
+(function () {
+  "use strict";
+  var VIEWS = [["shortlist", "Shortlist"], ["watchlist", "Watchlist"], ["highs", "At 52-week highs"],
+               ["industries", "Industries"], ["all", "All stocks"], ["rules", "Rules"]];
+  var D = null, S = { capital: 500000, risk: 1, stop: 8 };
+  var byId = function (id) { return document.getElementById(id); };
+
+  function el(tag, props) {
+    var e = document.createElement(tag), i, k;
+    for (k in (props || {})) {
+      if (k === "class") e.className = props[k];
+      else if (k === "text") e.textContent = props[k];
+      else e.setAttribute(k, props[k]);
+    }
+    for (i = 2; i < arguments.length; i++) {
+      var kid = arguments[i];
+      if (kid == null) continue;
+      if (Array.isArray(kid)) kid.forEach(function (x) { if (x != null) e.append(x); });
+      else e.append(kid);
+    }
+    return e;
+  }
+  function svg(tag, attrs) {
+    var e = document.createElementNS("http://www.w3.org/2000/svg", tag), k;
+    for (k in attrs) e.setAttribute(k, attrs[k]);
+    return e;
+  }
+  var nf0 = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 });
+  var nf2 = new Intl.NumberFormat("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  function rupee(x, whole) { return x == null ? "–" : "₹" + (whole ? nf0 : nf2).format(x); }
+  function pct(x, d) { return x == null ? "–" : x.toFixed(d == null ? 1 : d) + "%"; }
+  function growth(x) { return x == null ? null : (x > 0 ? "+" : "") + x.toFixed(0) + "%"; }
+  function shortDate(iso) {
+    return new Date(iso + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+  }
+  function mark(state) {   // true, false or null (not known)
+    return el("span", { class: "mark " + (state === true ? "ok" : state === false ? "no" : "na"),
+                        text: state === true ? "✓" : state === false ? "✗" : "?" });
+  }
+
+  /* ---- the small price chart: six months of closes, the flat base shaded, the range top as a line ---- */
+  function chart(sp, top, bottom, isBreakout) {
+    var W = 320, H = 108, px = 8, pt = 14, pb = 10, c = sp.closes, n = c.length;
+    var lo = Math.min.apply(null, c), hi = Math.max.apply(null, c);
+    if (top != null) hi = Math.max(hi, top);
+    if (bottom != null) lo = Math.min(lo, bottom);
+    var span = (hi - lo) || 1; lo -= span * 0.06; hi += span * 0.08;
+    var x = function (i) { return px + (W - 2 * px) * i / Math.max(n - 1, 1); };
+    var y = function (v) { return pt + (H - pt - pb) * (1 - (v - lo) / (hi - lo)); };
+    var s = svg("svg", { viewBox: "0 0 " + W + " " + H, class: "chart", role: "img",
+      "aria-label": "Closing price over the last six months, with the flat base shaded and its range top drawn as a line" });
+    if (top != null && bottom != null) {
+      s.append(svg("rect", { class: "band", x: x(sp.base_from).toFixed(1), y: y(top).toFixed(1),
+        width: Math.max(x(sp.base_to) - x(sp.base_from), 1).toFixed(1), height: Math.max(y(bottom) - y(top), 1).toFixed(1) }));
+    }
+    if (top != null) {
+      s.append(svg("line", { class: "top", x1: x(sp.base_from).toFixed(1), x2: (W - px).toFixed(1), y1: y(top).toFixed(1), y2: y(top).toFixed(1) }));
+    }
+    s.append(svg("polyline", { class: "px", points: c.map(function (v, i) { return x(i).toFixed(1) + "," + y(v).toFixed(1); }).join(" ") }));
+    var at = isBreakout ? Math.min(sp.base_to + 1, n - 1) : n - 1;
+    s.append(svg("circle", { class: isBreakout ? "dot" : "last", cx: x(at).toFixed(1), cy: y(c[at]).toFixed(1), r: 4 }));
+    return s;
+  }
+
+  /* ---- step 5: stop and position size, from the figures typed on the page ---- */
+  function plan(close) {
+    var stop = Math.round(close * (1 - S.stop / 100) * 100) / 100, per = close - stop;
+    var shares = per > 0 ? Math.floor(Math.min(S.capital * S.risk / 100 / per, S.capital / close)) : 0;
+    if (!isFinite(shares) || shares < 0) shares = 0;
+    return { stop: stop, shares: shares, position: shares * close, risk: shares * per };
+  }
+
+  function step(name, state, text) {
+    return el("li", null, el("span", { class: "name" }, mark(state), name), el("span", { class: "res", text: text }));
+  }
+
+  function renderShortlist() {
+    var box = byId("v-shortlist"), m = D.meta;
+    box.replaceChildren();
+    if (!D.shortlist.length) {
+      box.append(el("div", { class: "empty" },
+        el("strong", { text: "No stock passed every chart filter." }),
+        "That is normal. A breakout from a flat base on heavy volume, at a 52-week high, in a confirmed uptrend, is rare. The watchlist shows what is setting up."));
+      return;
+    }
+    box.append(el("p", { class: "lede", text: "Each chart shows six months of closing prices. The shaded band is the flat base, the line is its range top, and the dot marks the breakout day." }));
+    D.shortlist.forEach(function (s) {
+      var p = plan(s.close);
+      var fund = [];
+      [["Sales", growth(s.sales_y)], ["profit", growth(s.profit_y)], ["EPS", growth(s.eps_y)]].forEach(function (g) {
+        if (g[1]) fund.push(g[0] + " " + g[1]);
+      });
+      if (s.de != null) fund.push("debt/equity " + s.de.toFixed(2));
+      if (s.roe != null) fund.push("ROE " + pct(s.roe, 0));
+      if (s.roce != null) fund.push("ROCE " + pct(s.roce, 0));
+      var fundState = s.fund_pass ? true : (s.fund_known >= 3 ? false : null);
+      var head = el("div", null,
+        el("h2", { text: s.symbol }),
+        el("p", { class: "co" }, s.company || "", el("br"), s.industry || ""),
+        el("p", { class: "status", text: s.all_pass ? "Passes every filter" : "Chart passes. Check: " + s.missing.join(", ").toLowerCase() }),
+        chart(s.spark, s.range_top, s.range_bottom, true));
+      var levels = el("dl", { class: "levels" },
+        el("div", null, el("dt", { text: "Close" }), el("dd", { text: rupee(s.close) })),
+        el("div", null, el("dt", { text: "Range top" }), el("dd", { text: rupee(s.range_top) })),
+        el("div", null, el("dt", { text: "Stop" }), el("dd", null, rupee(p.stop), el("small", { text: pct(S.stop, 1) + " below close" }))),
+        el("div", null, el("dt", { text: "Shares" }), el("dd", null, nf0.format(p.shares), el("small", { text: rupee(p.position, true) + ", risk " + rupee(p.risk, true) }))));
+      var steps = el("ol", { class: "steps" },
+        step("52-week high", true, s.pct_below_high != null && s.pct_below_high < 0.5 ? "At the high." : pct(s.pct_below_high) + " below the high, made within the last " + m.new_high_within_days + " sessions."),
+        step("Flat-base breakout", true, "Broke out on " + shortDate(s.breakout_date) + " on " + s.breakout_vol_x.toFixed(1) + "× average volume. Base lasted " + s.base_weeks + " weeks and was " + pct(s.base_depth) + " deep."),
+        step("Strong industry", s.industry_strong, s.industry_strong === null ? "Not checked: NSE gives no industry for this stock." : (s.industry || "Industry") + (s.industry_strong ? " is strong." : " is not strong today.")),
+        step("Fundamentals", fundState, s.fund_known === 0 ? "Not checked: Yahoo Finance has no financial statements for this company."
+          : s.fund_summary + "." + (fund.length ? " " + fund.join(", ") + "." : "")),
+        step("Entry and stop", !s.extended, (s.extended ? "Extended: " : "") + pct(s.pct_above_top) + " above the range top" + (s.extended ? ", beyond the " + m.max_above_range_pct + "% limit. Don’t chase." : ".") + " RS rating " + s.rs + "."));
+      box.append(el("article", { class: "pick " + (s.all_pass ? "is-pass" : "is-part") }, head, el("div", null, levels, steps)));
+    });
+  }
+
+  function renderWatchlist() {
+    var box = byId("v-watchlist");
+    box.replaceChildren();
+    if (!D.watchlist.length) {
+      box.append(el("div", { class: "empty" }, el("strong", { text: "Nothing is sitting just under a range top." }),
+        "Stocks appear here when they are in a confirmed uptrend, inside a flat base, and within " + D.meta.max_above_range_pct + "% of the top of it."));
+      return;
+    }
+    box.append(el("p", { class: "lede", text: "In a confirmed uptrend and still inside a flat base. The line is the range top: a close above it on at least " + D.meta.breakout_volume_x + "× average volume would be a breakout." }));
+    D.watchlist.forEach(function (w) {
+      box.append(el("article", { class: "watch" },
+        el("div", null, el("h2", { text: w.symbol }), el("p", { class: "co", text: [w.company, w.industry].filter(Boolean).join(", ") })),
+        chart(w.spark, w.range_top, w.range_bottom, false),
+        el("div", null,
+          el("p", { class: "gap" }, el("b", { text: pct(w.pct_below_top) }), " below the range top of " + rupee(w.range_top)),
+          el("p", { class: "meta", text: "Close " + rupee(w.close) + ". Base " + w.base_weeks + " weeks, " + pct(w.base_depth) + " deep. RS rating " + w.rs + "." }))));
+    });
+  }
+
+  function table(cols, rows) {   // cols: [label, className, cellBuilder]
+    var thead = el("thead", null, el("tr", null, cols.map(function (c) { return el("th", { scope: "col", class: c[1] || "", text: c[0] }); })));
+    var tbody = el("tbody", null, rows.map(function (r) {
+      return el("tr", null, cols.map(function (c) { var td = el("td", { class: c[1] || "" }); td.append(c[2](r)); return td; }));
+    }));
+    return el("div", { class: "scroll" }, el("table", null, thead, tbody));
+  }
+  function nameCell(r) {
+    var f = document.createDocumentFragment();
+    f.append(el("span", { class: "sym", text: r.symbol }), el("span", { class: "co", text: r.company || "" }));
+    return f;
+  }
+  var txt = function (v) { return document.createTextNode(v == null ? "–" : String(v)); };
+
+  function renderHighs() {
+    var box = byId("v-highs");
+    box.replaceChildren(el("p", { class: "lede", text: "At a 52-week high in a confirmed uptrend, but not a flat-base breakout. Strongest first." }));
+    if (!D.highs.length) { box.append(el("div", { class: "empty" }, el("strong", { text: "No other stocks qualify today." }))); return; }
+    box.append(table([
+      ["Stock", "", nameCell], ["Industry", "", function (r) { return txt(r.industry); }],
+      ["Close", "num", function (r) { return txt(rupee(r.close)); }], ["RS", "num", function (r) { return txt(r.rs); }],
+      ["Why it is not on the shortlist", "why", function (r) { return txt(r.why); }]], D.highs));
+  }
+
+  function renderIndustries() {
+    var box = byId("v-industries");
+    box.replaceChildren(el("p", { class: "lede", text: "An industry is strong when most of its stocks are above their 200-day average and several made a 52-week high in the last month." }));
+    box.append(table([
+      ["Industry", "", function (r) { return txt(r.industry); }],
+      ["Strong", "", function (r) { var f = document.createDocumentFragment(); f.append(mark(r.strong), r.strong ? "Yes" : "No"); return f; }],
+      ["Stocks", "num", function (r) { return txt(r.stocks); }],
+      ["Above 200-day MA", "num", function (r) { return txt(pct(r.pct_above_200, 0)); }],
+      ["At 52-week highs", "num", function (r) { return txt(r.at_highs + " (" + pct(r.pct_at_highs, 0) + ")"); }],
+      ["Average RS", "num", function (r) { return txt(r.avg_rs); }]], D.industries));
+  }
+
+  function renderAll() {
+    var box = byId("v-all"), LIMIT = 200;
+    var input = el("input", { class: "search", type: "search", placeholder: "Search by symbol, company or industry", "aria-label": "Search all stocks" });
+    var note = el("p", { class: "lede" }), holder = el("div");
+    function draw() {
+      var q = input.value.trim().toLowerCase();
+      var rows = !q ? D.all : D.all.filter(function (r) { return (r.symbol + " " + (r.company || "") + " " + (r.industry || "")).toLowerCase().indexOf(q) !== -1; });
+      note.textContent = rows.length > LIMIT ? "Showing the " + LIMIT + " strongest of " + nf0.format(rows.length) + ". Search to narrow the list."
+        : rows.length ? nf0.format(rows.length) + (rows.length === 1 ? " stock." : " stocks.") : "No stock matches that search.";
+      holder.replaceChildren(rows.length ? table([
+        ["Stock", "", nameCell], ["Close", "num", function (r) { return txt(r.close == null ? "–" : rupee(r.close)); }],
+        ["RS", "num", function (r) { return txt(r.rs); }],
+        ["Trend rules", "num", function (r) { return txt(r.trend == null ? "–" : r.trend + "/8"); }],
+        ["Stage", "", function (r) { return txt(r.stage); }],
+        ["Why it is not on the shortlist", "why", function (r) { return txt(r.why); }]], rows.slice(0, LIMIT)) : "");
+    }
+    input.addEventListener("input", draw);
+    box.replaceChildren(input, note, holder);
+    draw();
+  }
+
+  function renderRules() {
+    var dl = el("dl", { class: "rules" });
+    D.rules.forEach(function (r) { dl.append(el("dt", { text: r[0] }), el("dd", { text: r[1] })); });
+    byId("v-rules").replaceChildren(el("p", { class: "lede", text: "The exact definition behind every filter in this run." }), dl);
+  }
+
+  /* ---- sections ---- */
+  function show() {
+    var want = location.hash.replace("#", ""), ok = VIEWS.some(function (v) { return v[0] === want; });
+    if (!ok) want = "shortlist";
+    VIEWS.forEach(function (v) { byId("v-" + v[0]).hidden = v[0] !== want; });
+    Array.prototype.forEach.call(byId("tabs").querySelectorAll("a"), function (a) {
+      a.setAttribute("aria-current", a.getAttribute("href") === "#" + want ? "true" : "false");
+    });
+  }
+  function renderTabs() {
+    var counts = { shortlist: D.shortlist.length, watchlist: D.watchlist.length, highs: D.highs.length };
+    byId("tabs").replaceChildren.apply(byId("tabs"), VIEWS.map(function (v) {
+      var a = el("a", { href: "#" + v[0], text: v[1] });
+      if (counts[v[0]] != null) a.append(el("span", { class: "n", text: String(counts[v[0]]) }));
+      return el("li", null, a);
+    }));
+  }
+
+  function renderHead() {
+    var m = D.meta, n = D.shortlist.length, p = D.shortlist.filter(function (s) { return s.all_pass; }).length;
+    var day = new Date(m.asof + "T00:00:00");
+    byId("dateline").textContent = "Market close, " + day.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+    var h = n === 0 ? "No flat-base breakouts in the last " + m.breakout_within_days + " trading days."
+      : (n === 1 ? "1 flat-base breakout" : n + " flat-base breakouts") + " in the last " + m.breakout_within_days + " trading days. "
+        + (p === 0 ? (n === 1 ? "It does not pass every filter." : "None pass every filter.")
+          : p === n ? (n === 1 ? "It passes every filter." : "All pass every filter.")
+          : p === 1 ? "1 passes every filter." : p + " pass every filter.");
+    byId("headline").textContent = h; byId("headline").hidden = false;
+    var made = new Date(m.generated_utc);
+    byId("sub").textContent = nf0.format(m.screened) + " of " + nf0.format(m.requested) + " " + m.universe + " stocks screened. Updated "
+      + made.toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) + " IST.";
+    byId("sub").hidden = false;
+    var age = (Date.now() - day.getTime()) / 864e5;
+    if (age > 5) {
+      byId("notice").textContent = "These results are " + Math.floor(age) + " days old. The daily run may have stopped: open the Actions tab of your GitHub repository to check, and run it by hand if needed.";
+      byId("notice").hidden = false;
+    }
+  }
+
+  function loadSizing() {
+    S.risk = D.meta.risk_pct; S.stop = D.meta.stop_loss_pct;
+    try {
+      var saved = JSON.parse(localStorage.getItem("stage2-sizing") || "null");
+      if (saved) ["capital", "risk", "stop"].forEach(function (k) { if (saved[k] > 0) S[k] = saved[k]; });
+    } catch (e) { /* storage unavailable: the defaults are used */ }
+    [["in-capital", "capital"], ["in-risk", "risk"], ["in-stop", "stop"]].forEach(function (pair) {
+      var input = byId(pair[0]);
+      input.value = S[pair[1]];
+      input.addEventListener("input", function () {
+        var v = parseFloat(input.value);
+        if (!(v > 0)) return;
+        S[pair[1]] = v;
+        try { localStorage.setItem("stage2-sizing", JSON.stringify(S)); } catch (e) { /* not saved */ }
+        renderShortlist();
+      });
+    });
+  }
+
+  function start(data) {
+    D = data;
+    renderHead(); loadSizing(); renderTabs();
+    renderShortlist(); renderWatchlist(); renderHighs(); renderIndustries(); renderAll(); renderRules();
+    byId("app").hidden = false;
+    window.addEventListener("hashchange", show);
+    show();
+  }
+
+  fetch("data.json?t=" + Date.now(), { cache: "no-store" })
+    .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+    .then(start)
+    .catch(function () {
+      byId("dateline").textContent = "No results yet";
+      byId("notice").textContent = "The results file could not be loaded. If you have just set this up, the first run may still be going: in your GitHub repository open Actions, choose Daily screen, and wait for the green tick. Then reload this page.";
+      byId("notice").hidden = false;
+    });
+})();
+</script>
+</body>
+</html>
