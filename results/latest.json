@@ -1,10 +1,10 @@
 {
  "meta": {
   "asof": "2026-12-04",
-  "generated_utc": "2026-12-06T09:08:02Z",
+  "generated_utc": "2026-12-06T10:36:48Z",
   "universe": "NSE main-board",
   "requested": 2608,
-  "screened": 2171,
+  "screened": 2183,
   "stop_loss_pct": 8.0,
   "risk_pct": 1.0,
   "max_above_range_pct": 5,
@@ -64,6 +64,10 @@
    "wma30": 20933.6,
    "wma30_chg": 6.2,
    "pct_above_low": 91.0,
+   "trend_since": "2026-09-17",
+   "trend_since_open": false,
+   "stage2_since": "2026-08-07",
+   "stage2_since_open": false,
    "spark": {
     "closes": [
      16191.0,
@@ -220,7 +224,7 @@
    "breakout_vol_x": 7.8,
    "base_weeks": 5.4,
    "base_depth": 14.9,
-   "rs": 86.0,
+   "rs": 85.0,
    "pct_below_high": 2.6,
    "industry_strong": null,
    "fund_pass": false,
@@ -252,6 +256,10 @@
    "wma30": 519.58,
    "wma30_chg": 1.3,
    "pct_above_low": 50.0,
+   "trend_since": "2026-11-26",
+   "trend_since_open": false,
+   "stage2_since": "2026-11-02",
+   "stage2_since_open": false,
    "spark": {
     "closes": [
      467.1,
@@ -408,7 +416,7 @@
    "breakout_vol_x": 3.9,
    "base_weeks": 14.6,
    "base_depth": 11.7,
-   "rs": 84.0,
+   "rs": 83.0,
    "pct_below_high": 1.0,
    "industry_strong": false,
    "fund_pass": false,
@@ -440,6 +448,10 @@
    "wma30": 4700.4,
    "wma30_chg": 1.7,
    "pct_above_low": 57.0,
+   "trend_since": "2026-11-25",
+   "trend_since_open": false,
+   "stage2_since": "2026-07-13",
+   "stage2_since_open": false,
    "spark": {
     "closes": [
      4303.8,
@@ -590,6 +602,10 @@
    "base_weeks": 6.6,
    "base_depth": 5.9,
    "rs": 96.0,
+   "trend_since": "2026-09-22",
+   "trend_since_open": false,
+   "stage2_since": "2026-06-01",
+   "stage2_since_open": false,
    "spark": {
     "closes": [
      242.18,
@@ -738,6 +754,10 @@
    "base_weeks": 5.2,
    "base_depth": 12.6,
    "rs": 76.0,
+   "trend_since": "2026-12-02",
+   "trend_since_open": false,
+   "stage2_since": "2026-10-19",
+   "stage2_since_open": false,
    "spark": {
     "closes": [
      77.51,
@@ -886,6 +906,10 @@
    "base_weeks": 6.2,
    "base_depth": 14.6,
    "rs": 79.0,
+   "trend_since": "2026-12-04",
+   "trend_since_open": false,
+   "stage2_since": "2026-11-26",
+   "stage2_since_open": false,
    "spark": {
     "closes": [
      175.71,
@@ -1034,6 +1058,10 @@
    "base_weeks": 10.8,
    "base_depth": 13.5,
    "rs": 82.0,
+   "trend_since": "2026-11-03",
+   "trend_since_open": false,
+   "stage2_since": "2026-05-18",
+   "stage2_since_open": false,
    "spark": {
     "closes": [
      1607.4,
@@ -1182,6 +1210,10 @@
    "base_weeks": 8.4,
    "base_depth": 13.5,
    "rs": 73.0,
+   "trend_since": "2026-11-19",
+   "trend_since_open": false,
+   "stage2_since": "2026-08-03",
+   "stage2_since_open": false,
    "spark": {
     "closes": [
      1523.9,
@@ -1329,7 +1361,11 @@
    "pct_below_top": 4.8,
    "base_weeks": 17.2,
    "base_depth": 14.9,
-   "rs": 77.0,
+   "rs": 76.0,
+   "trend_since": "2026-11-25",
+   "trend_since_open": false,
+   "stage2_since": "2026-11-23",
+   "stage2_since_open": false,
    "spark": {
     "closes": [
      4410.8,
