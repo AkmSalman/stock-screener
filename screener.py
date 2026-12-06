@@ -3,7 +3,8 @@
 # Position size is worked out on the web page itself from the capital you type there,
 # so your capital is never stored in this (public) repository.
 
-UNIVERSE = "nifty500"         # "nifty500"  or  "all_nse" (2,000+ stocks, much slower and more likely to be rate-limited)
+UNIVERSE = "all_nse"          # "all_nse" = every NSE main-board stock (2,000+, a longer run)  or  "nifty500"
+MIN_AVG_TURNOVER_CR = 1.0     # a stock trading less than this many ₹ crore a day is marked "thinly traded"; 0 = no mark
 
 STOP_LOSS_PCT      = 8.0      # default stop distance shown on the page (deck: 7–8%, never above 10%)
 RISK_PER_TRADE_PCT = 1.0      # default risk per trade shown on the page (deck: 1–2% of capital)
@@ -69,12 +70,20 @@ _NSE_FILES = {
                   "https://www.niftyindices.com/IndexConstituent/ind_nifty500list.csv"]),
     "all_nse":  ("EQUITY_L.csv",
                  ["https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv"]),
+    # optional: used only to learn the industry of more stocks; the run carries on without them
+    "totalmarket": ("ind_niftytotalmarket_list.csv",
+                    ["https://nsearchives.nseindia.com/content/indices/ind_niftytotalmarket_list.csv",
+                     "https://www.niftyindices.com/IndexConstituent/ind_niftytotalmarket_list.csv"]),
+    "microcap250": ("ind_niftymicrocap250_list.csv",
+                    ["https://nsearchives.nseindia.com/content/indices/ind_niftymicrocap250_list.csv",
+                     "https://www.niftyindices.com/IndexConstituent/ind_niftymicrocap250_list.csv"]),
 }
 LIST_DIR = "."           # where a copy of NSE's list is kept for the days NSE cannot be reached
 
 
-def _get_nse_csv(key):
-    """NSE's official list: try a live download, then a saved copy, then ask for the file."""
+def _get_nse_csv(key, optional=False):
+    """NSE's official list: try a live download, then a saved copy, then ask for the file.
+    An optional list that cannot be found returns None instead."""
     fname, urls = _NSE_FILES[key]
     url, path = urls[0], os.path.join(LIST_DIR, fname)
     for u in urls:
@@ -91,6 +100,8 @@ def _get_nse_csv(key):
     if os.path.exists(path):
         print(f"  NSE download failed, using the saved copy of {fname}")
         return pd.read_csv(path)
+    if optional:
+        return None
     msg = (f"Could not download {fname} from NSE (NSE sometimes blocks cloud servers).\n"
            f"  Open this link in your own browser to download the file:\n  {url}\n")
     if IN_COLAB:
@@ -115,16 +126,24 @@ def _tidy(df):
     return df
 
 
+def _index_list(key, optional=False):
+    """Symbol, Company and Industry from one of NSE's index lists (None if an optional list is unavailable)."""
+    raw = _get_nse_csv(key, optional=optional)
+    if raw is None:
+        return None
+    d = _tidy(raw)
+    return pd.DataFrame({"Symbol": d[_col(d, "symbol")].astype(str).str.strip(),
+                         "Company": d[_col(d, "company")].astype(str).str.strip(),
+                         "Industry": d[_col(d, "industry")].astype(str).str.strip()})
+
+
 def load_universe():
     """Table of Symbol, Company, Industry for the chosen UNIVERSE."""
-    if UNIVERSE not in _NSE_FILES:
+    if UNIVERSE not in ("nifty500", "all_nse"):
         raise ValueError('UNIVERSE must be "nifty500" or "all_nse"')
     n5 = None
     try:
-        n5 = _tidy(_get_nse_csv("nifty500"))
-        n5 = pd.DataFrame({"Symbol": n5[_col(n5, "symbol")].astype(str).str.strip(),
-                           "Company": n5[_col(n5, "company")].astype(str).str.strip(),
-                           "Industry": n5[_col(n5, "industry")].astype(str).str.strip()})
+        n5 = _index_list("nifty500")
     except Exception:
         if UNIVERSE == "nifty500":
             raise
@@ -135,8 +154,20 @@ def load_universe():
         eq = eq[eq[_col(eq, "series")].astype(str).str.strip().isin(["EQ", "BE"])]
         uni = pd.DataFrame({"Symbol": eq[_col(eq, "symbol")].astype(str).str.strip(),
                             "Company": eq[_col(eq, "name")].astype(str).str.strip()})
-        ind = dict(zip(n5["Symbol"], n5["Industry"])) if n5 is not None else {}
-        uni["Industry"] = [ind.get(s, "Unknown") for s in uni["Symbol"]]
+        # NSE names an industry only in its index lists, so collect it from every list that can be had
+        ind = {}
+        for key in ("microcap250", "totalmarket"):
+            try:
+                extra = _index_list(key, optional=True)
+            except Exception:
+                extra = None
+            if extra is not None:
+                ind.update(zip(extra["Symbol"], extra["Industry"]))
+        if n5 is not None:
+            ind.update(zip(n5["Symbol"], n5["Industry"]))
+        uni["Industry"] = [ind.get(sym) or "Unknown" for sym in uni["Symbol"]]
+        uni.loc[uni["Industry"].isin(["nan", "None", ""]), "Industry"] = "Unknown"
+        print(f"     industry known for {int((uni['Industry'] != 'Unknown').sum())} of {len(uni)} stocks")
     return uni.drop_duplicates("Symbol").reset_index(drop=True)
 
 
@@ -145,11 +176,15 @@ def _clean_prices(df):
     df = df[["Open", "High", "Low", "Close", "Volume"]].apply(pd.to_numeric, errors="coerce")
     df = df.dropna(subset=["High", "Low", "Close"])
     df = df[df["Volume"].fillna(0) > 0]                 # drop non-trading rows
+    df = df[(df["Low"] > 0) & (df["Close"] > 0) & (df["High"] >= df["Low"])]
     idx = pd.DatetimeIndex(df.index)
     if idx.tz is not None:
         idx = idx.tz_localize(None)
     df = df.set_axis(idx.normalize())
     return df[~df.index.duplicated(keep="last")].sort_index()
+
+
+FETCH_BUDGET_MIN = 25    # stop asking Yahoo for prices after this many minutes and work with what arrived
 
 
 def fetch_prices(symbols, batch=50):
@@ -183,16 +218,32 @@ def fetch_prices(symbols, batch=50):
                 if len(df):
                     out[s] = df
 
-    for k in range(0, len(symbols), batch):
+    started, total = time.time(), len(symbols)
+    for k in range(0, total, batch):
+        if time.time() - started > FETCH_BUDGET_MIN * 60:
+            print(f"  prices: stopped after {FETCH_BUDGET_MIN} minutes with {len(out)} of {total} received")
+            break
+        before = len(out)
         _pull(symbols[k:k + batch])
-        print(f"  prices: {min(k + batch, len(symbols))}/{len(symbols)} requested, {len(out)} received")
-        time.sleep(1.5)
-    missing = [s for s in symbols if s not in out]
-    if missing and len(missing) < len(symbols):
-        time.sleep(8)
+        asked = min(k + batch, total)
+        print(f"  prices: {asked}/{total} requested, {len(out)} received")
+        if asked >= 300 and len(out) < 0.2 * asked:
+            raise RuntimeError(f"Yahoo Finance returned prices for only {len(out)} of the first {asked} stocks. "
+                               "This is usually a temporary rate limit: the next run will try again.")
+        # most of a batch missing is the sign of a rate limit: give Yahoo a rest before asking for more
+        time.sleep(20 if len(out) - before < 0.5 * len(symbols[k:k + batch]) else 1.5)
+    for pause in (20, 45):                              # second chances for whatever is still missing
+        missing = [sym for sym in symbols if sym not in out]
+        if not missing or len(missing) == total or time.time() - started > FETCH_BUDGET_MIN * 60:
+            break
+        time.sleep(pause)
+        before = len(out)
         for k in range(0, len(missing), 25):
             _pull(missing[k:k + 25])
             time.sleep(2)
+        print(f"  prices: retried {len(missing)} missing, {len(out) - before} more received")
+        if len(out) == before:
+            break
     if not out:
         raise RuntimeError("Yahoo Finance returned no price data. This is usually a temporary rate "
                            "limit: wait 15-30 minutes and run again.")
@@ -326,7 +377,13 @@ def analyse(sym, df, asof):
 def screen_charts(prices, uni):
     """Run every chart rule on every stock. Returns (all_stocks, industries, data_date)."""
     asof = max(df.index[-1] for df in prices.values())
-    A = pd.DataFrame([analyse(s, df, asof) for s, df in prices.items()])
+    def _safe(sym, df):
+        try:
+            return analyse(sym, df, asof)
+        except Exception as e:
+            return {"Symbol": sym, "Data note": f"price data could not be analysed ({type(e).__name__})"}
+
+    A = pd.DataFrame([_safe(sym, df) for sym, df in prices.items()])
     A = uni.merge(A, on="Symbol", how="inner")
     if "Close" not in A or A["Close"].notna().sum() == 0:
         raise RuntimeError("No stock has a full year of price history in the downloaded data. "
@@ -516,6 +573,8 @@ def check_fundamentals(raw, industry=""):
                            + (" (lender: debt and ROCE skipped)" if lender else ""))
     out["_fund_pass"] = (len(known) >= 3 and not fails)
     out["_fund_known"] = len(known)
+    label = info.get("industry") or info.get("sector")
+    out["_yahoo_industry"] = str(label).strip() if isinstance(label, str) and label.strip() else None
     return out
 
 
@@ -551,10 +610,13 @@ def _show(title, df, empty="none today"):
         print(df.round(2).to_string())
 
 
+UNIVERSE_LABEL = {"nifty500": "Nifty 500", "all_nse": "NSE main-board"}
+
+
 def _rules_table(asof):
     rows = [
         ("Data as of", f"{asof:%d %b %Y}"),
-        ("Universe", UNIVERSE),
+        ("Universe", UNIVERSE_LABEL.get(UNIVERSE, UNIVERSE)),
         ("Step 1 · 52-week high", f"made a 52-week high within the last {NEW_HIGH_WITHIN_DAYS} trading days"),
         ("Step 2 · flat base", f"at least {BASE_MIN_WEEKS} weeks since price first came within {NEAR_TOP_PCT}% of the "
                               f"range top, whole range no deeper than {BASE_MAX_DEPTH_PCT}%"),
@@ -571,7 +633,9 @@ def _rules_table(asof):
         ("Minervini T8", f"RS rating ≥ {MIN_RS_RATING}. RS = percentile rank, among the stocks screened, of "
                          "0.4×3-month + 0.2×6-month + 0.2×9-month + 0.2×12-month return"),
         ("Step 3 · strong industry", f"≥ {IND_MIN_PCT_ABOVE_200DMA}% of its stocks above the 200-day MA, ≥ "
-                                     f"{IND_MIN_PCT_AT_HIGHS}% (and at least {IND_MIN_AT_HIGHS}) at a 52-week high in the last month"),
+                                     f"{IND_MIN_PCT_AT_HIGHS}% (and at least {IND_MIN_AT_HIGHS}) at a 52-week high in the last month. "
+                                     "NSE names an industry only for stocks in its index lists; for any other stock "
+                                     "this step is marked not checked"),
         ("Step 4 · growth", f"sales, net profit and EPS each rose in every one of the last {GROWTH_YEARS} yearly "
                             "comparisons Yahoo has, and the latest quarter is not below the same quarter last year"),
         ("Step 4 · quality", f"debt/equity ≤ {MAX_DEBT_TO_EQUITY}, ROE ≥ {MIN_ROE_PCT}%, ROCE ≥ {MIN_ROCE_PCT}% "
@@ -579,6 +643,11 @@ def _rules_table(asof):
         ("Step 5 · stop and size", f"stop {STOP_LOSS_PCT}% below the latest close; shares sized so a stop-out costs "
                                    f"{RISK_PER_TRADE_PCT}% of ₹{CAPITAL:,.0f}"),
         ("Step 5 · don't chase", f"more than {MAX_ABOVE_RANGE_PCT}% above the range top is marked Extended"),
+        ("Step 5 · exit", "Weinstein, as in the deck: exit when the stock closes below a flattening or falling 30-week MA. "
+                          "The page shows the current 30-week MA as the exit line. The deck sets no price target"),
+    ] + ([("Thinly traded", f"average daily turnover (price × volume over the last 50 sessions) below "
+                            f"₹{MIN_AVG_TURNOVER_CR:g} crore. The stock stays on the shortlist with this mark")]
+         if MIN_AVG_TURNOVER_CR > 0 else []) + [
         ("Data source", "prices and financial statements: Yahoo Finance via yfinance · stock list and industries: NSE"),
         ("Reminder", "A rules-based filter for study. Not investment advice. Check every figure before acting."),
     ]
@@ -745,24 +814,33 @@ def build_payload(R):
     out = {"meta": {
         "asof": asof.strftime("%Y-%m-%d"),
         "generated_utc": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "universe": "Nifty 500" if UNIVERSE == "nifty500" else "All NSE stocks",
+        "universe": UNIVERSE_LABEL.get(UNIVERSE, UNIVERSE),
         "requested": int(R["requested"]), "screened": int(A["Close"].notna().sum()),
         "stop_loss_pct": STOP_LOSS_PCT, "risk_pct": RISK_PER_TRADE_PCT,
         "max_above_range_pct": MAX_ABOVE_RANGE_PCT, "breakout_within_days": BREAKOUT_WITHIN_DAYS,
         "new_high_within_days": NEW_HIGH_WITHIN_DAYS, "breakout_volume_x": BREAKOUT_VOLUME_X,
+        "min_rs": MIN_RS_RATING,
     }}
 
     out["shortlist"] = []
     for _, r in short.iterrows():
         missing = []
+        industry, ind_known = _t(r["Industry"]), _b(r["_ind_strong"]) is not None
         if r["_ind_strong"] == False:                                       # noqa: E712
             missing.append("Industry is not strong")
+        elif not ind_known:                    # step 3 could not be run, so this is not a full pass
+            missing.append("Industry not checked")
+            industry = _t(r.get("_yahoo_industry")) or "Industry not known"
         if not r["_fund_pass"]:
             missing.append("Fundamentals fail" if r["_fund_known"] >= 3 else "Fundamentals data missing")
         if r["_extended"]:
             missing.append("Extended")
+        turnover = _n(r["Avg turnover ₹cr"], 2)
+        if MIN_AVG_TURNOVER_CR > 0 and turnover is not None and turnover < MIN_AVG_TURNOVER_CR:
+            missing.append("Thinly traded (" + (f"about ₹{turnover:g} crore a day" if turnover >= 0.1
+                                               else "under ₹0.1 crore a day") + ")")
         out["shortlist"].append({
-            "symbol": r["Symbol"], "company": _t(r["Company"]), "industry": _t(r["Industry"]),
+            "symbol": r["Symbol"], "company": _t(r["Company"]), "industry": industry,
             "close": _n(r["Close"]), "all_pass": not missing, "missing": missing,
             "extended": bool(r["_extended"]), "pct_above_top": _n(r["% above range top"], 1),
             "range_top": _n(r["Range top"]), "range_bottom": _n(r["Range bottom"]),
@@ -777,8 +855,15 @@ def build_payload(R):
             "profit_q": _n(r["Profit growth % (qtr YoY)"], 1), "de": _n(r["Debt/Equity"]),
             "roe": _n(r["ROE %"], 1), "roce": _n(r["ROCE %"], 1),
             "turnover_cr": _n(r["Avg turnover ₹cr"], 1),
+            "stage2": bool(r["_stage2"]), "trend": [bool(r[f"T{i}"] == True) for i in range(1, 9)],   # noqa: E712
+            "ma50": _n(r["SMA50"]), "ma150": _n(r["SMA150"]), "ma200": _n(r["SMA200"]),
+            "wma30": _n(r["30wk MA"]), "wma30_chg": _n(r["30wk MA 4wk change %"], 1),
+            "pct_above_low": _n(r["% above 52w low"], 0),
             "spark": _spark(prices, r["Symbol"], r["_bo_ago"] + 1, r["_bo_sessions"]),
         })
+
+    # full passes first, then the strongest
+    out["shortlist"].sort(key=lambda x: (not x["all_pass"], -(x["rs"] or 0)))
 
     out["watchlist"] = [{
         "symbol": r["Symbol"], "company": _t(r["Company"]), "industry": _t(r["Industry"]),
@@ -807,19 +892,24 @@ def build_payload(R):
         "why": "On the shortlist" if r["_chart_pass"] else _t(r["Why not on the shortlist"]),
     } for _, r in A.sort_values("RS rating", ascending=False, na_position="last").iterrows()]
 
-    skip = ("Data as of", "Universe", "Step 5 · stop and size", "Reminder")
+    skip = ("Data as of", "Step 5 · stop and size", "Reminder")
     out["rules"] = [[a, b] for a, b in _rules_table(asof).itertuples(index=False) if a not in skip]
-    out["rules"].insert(-1, ["Step 5 · stop and size",
-                             "stop a set % below the latest close; shares sized on the page so that a stop-out "
-                             "costs the share of capital you enter there"])
+    at = next(i for i, row in enumerate(out["rules"]) if row[0] == "Step 5 · don't chase")
+    out["rules"].insert(at, ["Step 5 · stop and size",
+                             "the deck gives the stop as a percentage: typically 7–8% below the buy price and never "
+                             "more than about 10%. The page takes the latest close as the buy price and sizes the "
+                             "shares so that a stop-out costs the share of capital you enter (the deck: 1–2%)"])
+    if UNIVERSE == "all_nse":
+        out["rules"][0] = ["Universe", "every NSE main-board stock in the EQ and BE series. "
+                                       "SME (Emerge) stocks are not included"]
     return out
 
 
 def main(out_dir="site"):
     R = compute_screen()
-    got, asked = int(R["A"]["Close"].notna().sum()), int(R["requested"])
+    got, asked = len(R["prices"]), int(R["requested"])
     if got < MIN_COVERAGE * asked:
-        sys.exit(f"\nSTOPPED: usable prices arrived for only {got} of {asked} stocks, so the relative-strength and "
+        sys.exit(f"\nSTOPPED: prices arrived for only {got} of {asked} stocks, so the relative-strength and "
                  f"industry figures would be unreliable. Nothing was published; the website keeps its previous "
                  f"results. This is usually a temporary Yahoo Finance rate limit, and the next run will try again.")
     payload = build_payload(R)
