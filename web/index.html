@@ -57,7 +57,7 @@ h1 {
 .notice { margin: 1rem 0 0; padding: .75rem 1rem; border-left: 4px solid var(--trigger); background: var(--panel); max-width: 70ch; }
 
 /* position-size inputs */
-.sizing { display: grid; grid-template-columns: 1.6fr 1fr 1fr; gap: .75rem; padding: 1rem 0; border-top: 1px solid var(--rule); max-width: 34rem; }
+.sizing { display: grid; grid-template-columns: 1.6fr 1fr 1fr; gap: .75rem; padding: 1rem 0 .5rem; border-top: 1px solid var(--rule); max-width: 34rem; }
 .sizing label { display: flex; flex-direction: column; justify-content: flex-end; font-size: .875rem; color: var(--ink2); }
 .sizing input {
   width: 100%; margin-top: .25rem; padding: .5rem .625rem; font: inherit; font-weight: 600; color: var(--ink);
@@ -94,6 +94,16 @@ main { padding-block: 1.25rem 3rem; min-height: 50vh; }
 .chart .dot { fill: var(--pass); stroke: var(--paper); stroke-width: 1.5; }
 .chart .last { fill: var(--ink); stroke: var(--paper); stroke-width: 1.5; }
 .levels { display: grid; grid-template-columns: repeat(2, 1fr); gap: .75rem 1rem; margin: 0; }
+.deck { margin: 0 0 1rem; max-width: 34rem; font-size: .875rem; color: var(--ink2); }
+.group { margin: 1.25rem 0 0; font-size: .875rem; font-weight: 650; color: var(--ink2); }
+.checks { margin: .375rem 0 0; padding: 0; list-style: none; border-top: 1px solid var(--rule); }
+.checks > li { padding: .625rem 0; border-bottom: 1px solid var(--rule); }
+.checks .name { display: block; font-weight: 650; }
+.checks .res { display: block; color: var(--ink2); }
+.checks summary { width: fit-content; margin-top: .25rem; cursor: pointer; text-decoration: underline; text-underline-offset: .2em; }
+.rules8 { margin: .5rem 0 0; padding-left: 1.5rem; color: var(--ink2); }
+.rules8 li { padding: .125rem 0; }
+.group + .steps { margin-top: .375rem; }
 .levels dt { font-size: .875rem; color: var(--ink2); }
 .levels dd { margin: 0; font-size: 1.25rem; font-weight: 700; }
 .levels small { display: block; font-size: .8125rem; font-weight: 400; color: var(--ink2); }
@@ -106,7 +116,7 @@ main { padding-block: 1.25rem 3rem; min-height: 50vh; }
 .ok { color: var(--pass); } .no { color: var(--fail); } .na { color: var(--ink2); }
 @media (min-width: 56rem) {
   .pick { grid-template-columns: minmax(0, 22rem) minmax(0, 1fr); padding-left: 1.5rem; }
-  .levels { grid-template-columns: repeat(4, 1fr); }
+  .levels { grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); }
 }
 
 /* watchlist */
@@ -149,9 +159,10 @@ footer p { margin: 0 0 .5rem; max-width: 75ch; }
   <div class="wrap">
     <div class="sizing" role="group" aria-label="Position size">
       <label>Your capital (₹)<input id="in-capital" type="number" inputmode="numeric" min="0" step="10000"></label>
-      <label>Risk per trade (%)<input id="in-risk" type="number" inputmode="decimal" min="0.1" max="10" step="0.1"></label>
-      <label>Stop below entry (%)<input id="in-stop" type="number" inputmode="decimal" min="1" max="25" step="0.5"></label>
+      <label>Risk per trade (%)<input id="in-risk" type="number" inputmode="decimal" min="0.1" max="2" step="0.1"></label>
+      <label>Stop loss (%)<input id="in-stop" type="number" inputmode="decimal" min="1" max="10" step="0.5"></label>
     </div>
+    <p class="deck">From the deck: stop loss 7–8% below your buy price, never more than 10%. Risk 1–2% of your capital on each trade. No price target: exit on the 30-week average rule.</p>
   </div>
   <nav class="tabs" aria-label="Sections"><div class="wrap"><ul id="tabs"></ul></div></nav>
   <main class="wrap">
@@ -246,6 +257,28 @@ footer p { margin: 0 0 .5rem; max-width: 75ch; }
     return el("li", null, el("span", { class: "name" }, mark(state), name), el("span", { class: "res", text: text }));
   }
 
+  /* Weinstein Stage 2 and the eight Minervini trend-template rules, each with its own tick */
+  function trendChecks(s) {
+    var passed = s.trend.filter(Boolean).length, above = (s.close / s.wma30 - 1) * 100;
+    var rules = [
+      "Price above the 150-day (" + rupee(s.ma150) + ") and 200-day (" + rupee(s.ma200) + ") averages",
+      "150-day average above the 200-day average",
+      "200-day average higher than a month ago",
+      "50-day average (" + rupee(s.ma50) + ") above the 150-day and 200-day averages",
+      "Price above the 50-day average",
+      pct(s.pct_above_low, 0) + " above the 52-week low (needs 30% or more)",
+      pct(s.pct_below_high) + " below the 52-week high (needs 25% or less)",
+      "RS rating " + s.rs + " (needs " + (D.meta.min_rs || 70) + " or more)"];
+    return el("ul", { class: "checks" },
+      el("li", null, el("span", { class: "name" }, mark(s.stage2), "Weinstein Stage 2"),
+        el("span", { class: "res", text: "Close is " + pct(above) + " above the 30-week average of " + rupee(s.wma30) + ", which "
+          + (s.wma30_chg > 0 ? "rose " : "fell ") + pct(Math.abs(s.wma30_chg)) + " in four weeks." })),
+      el("li", null, el("span", { class: "name" }, mark(passed === 8), "Minervini trend template"),
+        el("span", { class: "res", text: passed + " of 8 rules pass." }),
+        el("details", null, el("summary", { text: "Show the 8 rules" }),
+          el("ol", { class: "rules8" }, rules.map(function (t, i) { return el("li", null, mark(s.trend[i]), t); })))));
+  }
+
   function renderShortlist() {
     var box = byId("v-shortlist"), m = D.meta;
     box.replaceChildren();
@@ -271,10 +304,13 @@ footer p { margin: 0 0 .5rem; max-width: 75ch; }
         el("p", { class: "co" }, s.company || "", el("br"), s.industry || ""),
         el("p", { class: "status", text: s.all_pass ? "Passes every filter" : "Chart passes. Check: " + s.missing.join(", ").toLowerCase() }),
         chart(s.spark, s.range_top, s.range_bottom, true));
+      var hasTrend = s.wma30 != null && Array.isArray(s.trend);     // absent in results made by an older screener.py
       var levels = el("dl", { class: "levels" },
         el("div", null, el("dt", { text: "Close" }), el("dd", { text: rupee(s.close) })),
         el("div", null, el("dt", { text: "Range top" }), el("dd", { text: rupee(s.range_top) })),
-        el("div", null, el("dt", { text: "Stop" }), el("dd", null, rupee(p.stop), el("small", { text: pct(S.stop, 1) + " below close" }))),
+        el("div", null, el("dt", { text: "Stop loss" }), el("dd", null, rupee(p.stop), el("small", { text: pct(S.stop, 1) + " below close" }))),
+        hasTrend ? el("div", null, el("dt", { text: "Exit line" }), el("dd", null, rupee(s.wma30),
+          el("small", { text: "30-week average, " + (s.wma30_chg > 0 ? "rising" : "flat or falling") }))) : null,
         el("div", null, el("dt", { text: "Shares" }), el("dd", null, nf0.format(p.shares), el("small", { text: rupee(p.position, true) + ", risk " + rupee(p.risk, true) }))));
       var steps = el("ol", { class: "steps" },
         step("52-week high", true, s.pct_below_high != null && s.pct_below_high < 0.5 ? "At the high." : pct(s.pct_below_high) + " below the high, made within the last " + m.new_high_within_days + " sessions."),
@@ -282,8 +318,12 @@ footer p { margin: 0 0 .5rem; max-width: 75ch; }
         step("Strong industry", s.industry_strong, s.industry_strong === null ? "Not checked: NSE gives no industry for this stock." : (s.industry || "Industry") + (s.industry_strong ? " is strong." : " is not strong today.")),
         step("Fundamentals", fundState, s.fund_known === 0 ? "Not checked: Yahoo Finance has no financial statements for this company."
           : s.fund_summary + "." + (fund.length ? " " + fund.join(", ") + "." : "")),
-        step("Entry and stop", !s.extended, (s.extended ? "Extended: " : "") + pct(s.pct_above_top) + " above the range top" + (s.extended ? ", beyond the " + m.max_above_range_pct + "% limit. Don’t chase." : ".") + " RS rating " + s.rs + "."));
-      box.append(el("article", { class: "pick " + (s.all_pass ? "is-pass" : "is-part") }, head, el("div", null, levels, steps)));
+        step("Entry, stop and exit", !s.extended, (s.extended ? "Extended: " : "") + pct(s.pct_above_top) + " above the range top" + (s.extended ? ", beyond the " + m.max_above_range_pct + "% limit. Don’t chase." : ".")
+          + (hasTrend ? " Stop loss " + rupee(p.stop) + ". The deck sets no price target: hold while the stock stays above its 30-week average, and exit on a close below it once that average turns flat or down."
+            : " RS rating " + s.rs + ".")));
+      box.append(el("article", { class: "pick " + (s.all_pass ? "is-pass" : "is-part") }, head, el("div", null, levels,
+        hasTrend ? el("h3", { class: "group", text: "Uptrend checks" }) : null, hasTrend ? trendChecks(s) : null,
+        hasTrend ? el("h3", { class: "group", text: "The five filters" }) : null, steps)));
     });
   }
 
@@ -408,22 +448,26 @@ footer p { margin: 0 0 .5rem; max-width: 75ch; }
     }
   }
 
+  var LIMIT = { risk: 2, stop: 10 };          // the deck: risk 1–2% of capital; stop never more than about 10%
+  function clamp(key, v) { return LIMIT[key] ? Math.min(v, LIMIT[key]) : v; }
+
   function loadSizing() {
-    S.risk = D.meta.risk_pct; S.stop = D.meta.stop_loss_pct;
+    S.risk = clamp("risk", D.meta.risk_pct); S.stop = clamp("stop", D.meta.stop_loss_pct);
     try {
       var saved = JSON.parse(localStorage.getItem("stage2-sizing") || "null");
-      if (saved) ["capital", "risk", "stop"].forEach(function (k) { if (saved[k] > 0) S[k] = saved[k]; });
+      if (saved) ["capital", "risk", "stop"].forEach(function (k) { if (saved[k] > 0) S[k] = clamp(k, saved[k]); });
     } catch (e) { /* storage unavailable: the defaults are used */ }
     [["in-capital", "capital"], ["in-risk", "risk"], ["in-stop", "stop"]].forEach(function (pair) {
-      var input = byId(pair[0]);
-      input.value = S[pair[1]];
+      var input = byId(pair[0]), key = pair[1];
+      input.value = S[key];
       input.addEventListener("input", function () {
         var v = parseFloat(input.value);
         if (!(v > 0)) return;
-        S[pair[1]] = v;
+        S[key] = clamp(key, v);
         try { localStorage.setItem("stage2-sizing", JSON.stringify(S)); } catch (e) { /* not saved */ }
         renderShortlist();
       });
+      input.addEventListener("change", function () { input.value = S[key]; });   // show the figure actually used
     });
   }
 
