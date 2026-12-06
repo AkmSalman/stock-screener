@@ -185,10 +185,12 @@ def _clean_prices(df):
 
 
 FETCH_BUDGET_MIN = 25    # stop asking Yahoo for prices after this many minutes and work with what arrived
+PRICE_HISTORY = "5y"     # how far back prices are downloaded ("2y" is the least the screen needs); the
+                         # "passing since" dates can look back about one year less than this
 
 
 def fetch_prices(symbols, batch=50):
-    """Two years of daily prices from Yahoo Finance, adjusted for splits and bonuses (NSE symbol + '.NS')."""
+    """Daily prices from Yahoo Finance, adjusted for splits and bonuses (NSE symbol + '.NS')."""
     import yfinance as yf
     out = {}
 
@@ -199,7 +201,7 @@ def fetch_prices(symbols, batch=50):
             try:
                 # auto_adjust=False keeps prices adjusted for splits and bonuses only (not dividends),
                 # which is what NSE's 52-week-high list and most charting sites show
-                data = yf.download(tickers, period="2y", interval="1d", auto_adjust=False,
+                data = yf.download(tickers, period=PRICE_HISTORY, interval="1d", auto_adjust=False,
                                    group_by="ticker", threads=True, progress=False)
                 if data is not None and len(data):
                     break
@@ -451,6 +453,88 @@ def screen_charts(prices, uni):
     return A, ind, asof
 
 
+# ───────────────────────── 3b. Since when has it been passing? ─────────────────────────
+def rs_history(prices):
+    """RS rating (1-99) of every stock on every past session, ranked against the stocks trading that day.
+    Same formula as the rating used for today."""
+    raw = {}
+    for sym, df in prices.items():
+        c = df["Close"]
+        if len(c) >= 253:
+            raw[sym] = (0.4 * (c / c.shift(63) - 1)
+                        + 0.2 * ((c / c.shift(126) - 1) + (c / c.shift(189) - 1) + (c / c.shift(252) - 1)))
+    M = pd.DataFrame(raw).sort_index()
+    n = M.notna().sum(axis=1)
+    return (M.rank(axis=1).sub(1).div((n - 1).clip(lower=1), axis=0) * 98 + 1).round()
+
+
+def _daily_checks(df):
+    """For every past session: do trend-template rules 1 to 7 hold, and is the stock in Stage 2?
+    The definitions are the ones analyse() applies to the latest session.
+    Returns (rules_1_to_7, rules_known, stage2, stage2_known), one value per session."""
+    c, h, l = df["Close"], df["High"], df["Low"]
+    s50, s150, s200 = c.rolling(50).mean(), c.rolling(150).mean(), c.rolling(200).mean()
+    hi, lo = h.rolling(252).max(), l.rolling(252).min()
+    t17 = ((c > s150) & (c > s200) & (s150 > s200) & (s200 > s200.shift(22)) & (s50 > s150) & (s50 > s200)
+           & (c > s50) & (c >= lo * 1.30) & (c >= hi * 0.75))
+    t17_known = s200.shift(22).notna() & hi.notna()
+    # 30-week average as it stood on each day: the 29 finished weeks before it plus that day's close
+    wk = c.resample("W-FRI").last().dropna()
+    week = c.index + pd.to_timedelta((4 - c.index.dayofweek) % 7, unit="D")
+    wma = pd.Series((wk.rolling(29).sum().shift(1).reindex(week).to_numpy() + c.to_numpy()) / 30, index=c.index)
+    wma_4wk_ago = pd.Series(wk.rolling(30).mean().shift(4).reindex(week).to_numpy(), index=c.index)
+    stage2 = (c > wma) & (wma > wma_4wk_ago)
+    return t17, t17_known, stage2, wma.notna() & wma_4wk_ago.notna()
+
+
+def _run_start(flags, known):
+    """First day of the unbroken run of passes that ends on the latest session.
+    open_ended=True means the run reaches back to the first day the rule could be worked out."""
+    f, k = flags.to_numpy(bool), known.to_numpy(bool)
+    i = len(f) - 1
+    while i > 0 and f[i - 1] and k[i - 1]:
+        i -= 1
+    return flags.index[i].strftime("%Y-%m-%d"), bool(i == 0 or not k[i - 1])
+
+
+def passing_since(df, rs):
+    """Since when has this stock passed all eight trend-template rules, and since when has it been in Stage 2?
+    Call it only for a stock that passes both on the latest session. rs = its row of rs_history()."""
+    t17, t17_known, stage2, stage2_known = _daily_checks(df)
+    out = {}
+    if rs is not None:
+        rs = rs.reindex(df.index)
+        trend, known = (t17 & (rs >= MIN_RS_RATING)).copy(), (t17_known & rs.notna()).copy()
+        trend.iloc[-1] = known.iloc[-1] = True              # the latest session is already established
+        out["_trend_since"], out["_trend_since_open"] = _run_start(trend, known)
+    stage2, stage2_known = stage2.copy(), stage2_known.copy()
+    stage2.iloc[-1] = stage2_known.iloc[-1] = True
+    out["_stage2_since"], out["_stage2_since_open"] = _run_start(stage2, stage2_known)
+    return out
+
+
+def add_since(frame, prices):
+    """Add the 'passing since' dates to a table of stocks. Never stops the run: a stock it cannot date is left blank."""
+    cols = ["_trend_since", "_trend_since_open", "_stage2_since", "_stage2_since_open"]
+    frame = frame.copy()
+    for col in cols:
+        frame[col] = None
+    if not len(frame):
+        return frame
+    try:
+        hist = rs_history(prices)
+    except Exception:
+        hist = None
+    for idx, sym in frame["Symbol"].items():
+        try:
+            res = passing_since(prices[sym], hist[sym] if hist is not None and sym in hist else None)
+        except Exception:
+            res = {}
+        for col in cols:
+            frame.at[idx, col] = res.get(col)
+    return frame
+
+
 # ───────────────────────── 4. Fundamentals (shortlist only) ─────────────────────────
 def fetch_fundamentals(symbol):
     """Raw statements from Yahoo Finance. Anything Yahoo doesn't have comes back empty."""
@@ -632,6 +716,10 @@ def _rules_table(asof):
         ("Minervini T7", "price within 25% of its 52-week high"),
         ("Minervini T8", f"RS rating ≥ {MIN_RS_RATING}. RS = percentile rank, among the stocks screened, of "
                          "0.4×3-month + 0.2×6-month + 0.2×9-month + 0.2×12-month return"),
+        ("Passing since", "the first day of the current unbroken run in which the stock passed all eight trend-template "
+                          "rules (and, separately, was in Stage 2). It is how old the uptrend is, not a buy date: in the "
+                          "deck the buy point is the flat-base breakout. 'Since before' means the run is older than the "
+                          "price history the screen downloads"),
         ("Step 3 · strong industry", f"≥ {IND_MIN_PCT_ABOVE_200DMA}% of its stocks above the 200-day MA, ≥ "
                                      f"{IND_MIN_PCT_AT_HIGHS}% (and at least {IND_MIN_AT_HIGHS}) at a 52-week high in the last month. "
                                      "NSE names an industry only for stocks in its index lists; for any other stock "
@@ -704,6 +792,9 @@ def compute_screen():
     watch = watch.sort_values(["Watch: % below range top", "RS rating"], ascending=[True, False])
     highs = A[A["_clean"] & A["_at_high"] & A["_trend"] & A["_stage2"] & ~A["_chart_pass"]]
     highs = highs.sort_values("RS rating", ascending=False)
+    both = add_since(pd.concat([short[["Symbol"]], watch[["Symbol"]]], ignore_index=True), prices).drop_duplicates("Symbol")
+    short = short.merge(both, on="Symbol", how="left")
+    watch = watch.merge(both, on="Symbol", how="left")
     return {"A": A, "ind": ind, "asof": asof, "short": short, "watch": watch, "highs": highs,
             "prices": prices, "requested": len(uni)}
 
@@ -783,6 +874,8 @@ import json, shutil, sys
 LIST_DIR = "universe"     # NSE's stock list is kept here as a fallback for days NSE cannot be reached
 SPARK_SESSIONS = 130      # about six months of closes for the small chart beside each stock
 MIN_COVERAGE = 0.80       # publish only if prices arrived for at least this share of the universe
+WATCHLIST_MAX = 80        # longest lists sent to the page (nearest to the range top first; strongest first)
+HIGHS_MAX = 200
 
 
 def _n(x, nd=2):
@@ -859,6 +952,8 @@ def build_payload(R):
             "ma50": _n(r["SMA50"]), "ma150": _n(r["SMA150"]), "ma200": _n(r["SMA200"]),
             "wma30": _n(r["30wk MA"]), "wma30_chg": _n(r["30wk MA 4wk change %"], 1),
             "pct_above_low": _n(r["% above 52w low"], 0),
+            "trend_since": _t(r.get("_trend_since")), "trend_since_open": _b(r.get("_trend_since_open")) is True,
+            "stage2_since": _t(r.get("_stage2_since")), "stage2_since_open": _b(r.get("_stage2_since_open")) is True,
             "spark": _spark(prices, r["Symbol"], r["_bo_ago"] + 1, r["_bo_sessions"]),
         })
 
@@ -870,14 +965,16 @@ def build_payload(R):
         "close": _n(r["Close"]), "range_top": _n(r["Watch: range top"]), "range_bottom": _n(r["_w_bottom"]),
         "pct_below_top": _n(r["Watch: % below range top"], 1), "base_weeks": _n(r["Watch: base weeks"], 1),
         "base_depth": _n(r["Watch: base depth %"], 1), "rs": _n(r["RS rating"], 0),
+        "trend_since": _t(r.get("_trend_since")), "trend_since_open": _b(r.get("_trend_since_open")) is True,
+        "stage2_since": _t(r.get("_stage2_since")), "stage2_since_open": _b(r.get("_stage2_since_open")) is True,
         "spark": _spark(prices, r["Symbol"], 0, r["_w_sessions"]),
-    } for _, r in watch.head(30).iterrows()]
+    } for _, r in watch.head(WATCHLIST_MAX).iterrows()]
 
     out["highs"] = [{
         "symbol": r["Symbol"], "company": _t(r["Company"]), "industry": _t(r["Industry"]), "close": _n(r["Close"]),
         "rs": _n(r["RS rating"], 0), "pct_below_high": _n(r["% below 52w high"], 1),
         "why": _t(r["Why not on the shortlist"]),
-    } for _, r in highs.head(40).iterrows()]
+    } for _, r in highs.head(HIGHS_MAX).iterrows()]
 
     out["industries"] = [{
         "industry": r["Industry"], "stocks": int(r["Stocks"]), "pct_above_200": _n(r["% above 200-day MA"], 0),
