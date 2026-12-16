@@ -1,9 +1,9 @@
 {
  "meta": {
   "asof": "2026-12-16",
-  "generated_utc": "2026-12-16T20:20:17Z",
+  "generated_utc": "2026-12-16T22:21:15Z",
   "universe": "NSE main-board",
-  "requested": 2621,
+  "requested": 2623,
   "screened": 2187,
   "stop_loss_pct": 8.0,
   "risk_pct": 1.0,
